@@ -17,6 +17,7 @@ from .views import (
     ConferenceDetailView,
     ConferenceListView,
     ConferenceMemoryListView,
+    ConferenceTicketVerifyView,
     MyConferenceRegistrationsView,
     SelfRegistrationView,
 )
@@ -28,6 +29,7 @@ urlpatterns = [
     path("", ConferenceListView.as_view(), name="list"),
     path("memories/", ConferenceMemoryListView.as_view(), name="memories"),
     path("my-registrations/", MyConferenceRegistrationsView.as_view(), name="my_registrations"),
+    path("verify/<uuid:verification_code>/", ConferenceTicketVerifyView.as_view(), name="verify_ticket"),
     path("check-in/", CheckInView.as_view(), name="check_in"),
     # Admin — mkutano/siku/vikao/tiketi
     path("admin/", AdminConferenceListCreateView.as_view(), name="admin_list_create"),

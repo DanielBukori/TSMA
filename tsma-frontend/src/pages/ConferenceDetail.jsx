@@ -304,7 +304,7 @@ function TicketPicker({ tickets, selectedId, onSelect, isSw }) {
   )
 }
 
-function PaymentStatusBlock({ status, message, reference, isSw, manual }) {
+function PaymentStatusBlock({ status, message, reference, isSw, manual, receiptUrls = [], receiptError }) {
   if (status === 'waiting' && manual?.bank_details) {
     return (
       <div className="border border-black/10 rounded-xl p-6 bg-white">
@@ -332,6 +332,23 @@ function PaymentStatusBlock({ status, message, reference, isSw, manual }) {
       <div className="text-center border border-green/30 bg-green/10 rounded-xl p-6">
         <div className="text-3xl mb-2"><Icon name="check" className="w-8 h-8 text-green" /></div>
         <p className="text-sm font-semibold">{message}</p>
+        {receiptUrls.length > 0 && (
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {receiptUrls.map((url, index) => (
+              <a
+                key={`${url}-${index}`}
+                href={url}
+                download={`tsma-conference-ticket-${index + 1}.png`}
+                className="rounded-md bg-navy px-4 py-2.5 text-xs font-extrabold text-white"
+              >
+                {receiptUrls.length > 1
+                  ? `${isSw ? 'Pakua Tiketi' : 'Download Ticket'} ${index + 1}`
+                  : (isSw ? 'Pakua Tiketi ya QR' : 'Download QR Ticket')}
+              </a>
+            ))}
+          </div>
+        )}
+        {receiptError && <p className="mt-3 text-xs text-ink-muted">{receiptError}</p>}
       </div>
     )
   }
@@ -350,11 +367,13 @@ function usePaymentPolling() {
   const [message, setMessage] = useState('')
   const [reference, setReference] = useState(null)
   const [manual, setManual] = useState(null)
+  const [receiptUrls, setReceiptUrls] = useState([])
+  const [receiptError, setReceiptError] = useState('')
   const pollRef = useRef(null)
 
   useEffect(() => () => clearInterval(pollRef.current), [])
 
-  function startPolling(ref, isSw, payment) {
+  function startPolling(ref, isSw, payment, batchId) {
     setReference(ref)
     setManual(payment?.bank_details ? payment : null)
     pollRef.current = setInterval(async () => {
@@ -364,6 +383,30 @@ function usePaymentPolling() {
           clearInterval(pollRef.current)
           setStatus('success')
           setMessage(isSw ? 'Malipo yamekamilika! Umesajiliwa.' : 'Payment complete! You are registered.')
+          try {
+            const registrations = await apiClient.get('/conferences/my-registrations/')
+            const batches = registrations.data?.results || registrations.data
+            const batch = Array.isArray(batches)
+              ? batches.find((item) => String(item.id) === String(batchId))
+              : null
+            const urls = (batch?.attendees || [])
+              .map((attendee) => attendee.e_receipt_image)
+              .filter(Boolean)
+            setReceiptUrls(urls)
+            setReceiptError(
+              urls.length
+                ? ''
+                : isSw
+                  ? 'Malipo yamekamilika, lakini QR bado inatengenezwa. Angalia Dashibodi Yangu baada ya muda mfupi.'
+                  : 'Payment completed, but the QR ticket is still being prepared. Check My Dashboard shortly.',
+            )
+          } catch {
+            setReceiptError(
+              isSw
+                ? 'Malipo yamekamilika, lakini risiti haikupatikana sasa. Tafadhali angalia Dashibodi Yangu.'
+                : 'Payment completed, but the receipt could not be loaded. Please check My Dashboard.',
+            )
+          }
         } else if (res.data.status === 'failed') {
           clearInterval(pollRef.current)
           setStatus('error')
@@ -383,7 +426,19 @@ function usePaymentPolling() {
     }, 5000)
   }
 
-  return { status, setStatus, message, setMessage, reference, manual, startPolling }
+  return {
+    status,
+    setStatus,
+    message,
+    setMessage,
+    reference,
+    manual,
+    receiptUrls,
+    receiptError,
+    setReceiptUrls,
+    setReceiptError,
+    startPolling,
+  }
 }
 
 function SelfRegistrationForm({ conference, isSw }) {
@@ -391,7 +446,19 @@ function SelfRegistrationForm({ conference, isSw }) {
   const [phone, setPhone] = useState('')
   const [gateway, setGateway] = useState(null)
   const [method, setMethod] = useState('mobile_money')
-  const { status, setStatus, message, setMessage, reference, manual, startPolling } = usePaymentPolling()
+  const {
+    status,
+    setStatus,
+    message,
+    setMessage,
+    reference,
+    manual,
+    receiptUrls,
+    receiptError,
+    setReceiptUrls,
+    setReceiptError,
+    startPolling,
+  } = usePaymentPolling()
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -404,11 +471,15 @@ function SelfRegistrationForm({ conference, isSw }) {
         gateway: gateway?.code,
         payment_method: gateway?.code === 'manual' ? 'bank_transfer' : method,
       })
+      const batch = res.data.batch || res.data
       if (res.data.payment) {
         setMessage(res.data.payment.instructions)
         setStatus('waiting')
-        startPolling(res.data.payment.internal_reference, isSw, res.data.payment)
+        startPolling(res.data.payment.internal_reference, isSw, res.data.payment, batch.id)
       } else {
+        const urls = (batch.attendees || []).map((attendee) => attendee.e_receipt_image).filter(Boolean)
+        setReceiptUrls(urls)
+        setReceiptError(urls.length ? '' : (isSw ? 'Malipo yamekamilika, lakini risiti bado haijapatikana. Angalia Dashibodi Yangu.' : 'Payment completed, but the receipt is not available yet. Check My Dashboard.'))
         setStatus('success')
         setMessage(isSw ? 'Umesajiliwa kwa mafanikio!' : 'Registered successfully!')
       }
@@ -419,7 +490,7 @@ function SelfRegistrationForm({ conference, isSw }) {
   }
 
   if (status === 'waiting' || status === 'success' || status === 'error') {
-    return <PaymentStatusBlock status={status} message={message} reference={reference} isSw={isSw} manual={manual} />
+    return <PaymentStatusBlock status={status} message={message} reference={reference} isSw={isSw} manual={manual} receiptUrls={receiptUrls} receiptError={receiptError} />
   }
 
   return (
@@ -469,7 +540,19 @@ function BulkRegistrationForm({ conference, isSw }) {
   const [method, setMethod] = useState('mobile_money')
   const [attendees, setAttendees] = useState([{ full_name: '', email: '', ticket_type_id: null }])
   const [formError, setFormError] = useState('')
-  const { status, setStatus, message, setMessage, reference, manual, startPolling } = usePaymentPolling()
+  const {
+    status,
+    setStatus,
+    message,
+    setMessage,
+    reference,
+    manual,
+    receiptUrls,
+    receiptError,
+    setReceiptUrls,
+    setReceiptError,
+    startPolling,
+  } = usePaymentPolling()
 
   function updateAttendee(index, field, value) {
     setFormError('')
@@ -498,11 +581,15 @@ function BulkRegistrationForm({ conference, isSw }) {
         payment_method: gateway?.code === 'manual' ? 'bank_transfer' : method,
         attendees,
       })
+      const batch = res.data.batch || res.data
       if (res.data.payment) {
         setMessage(res.data.payment.instructions)
         setStatus('waiting')
-        startPolling(res.data.payment.internal_reference, isSw, res.data.payment)
+        startPolling(res.data.payment.internal_reference, isSw, res.data.payment, batch.id)
       } else {
+        const urls = (batch.attendees || []).map((attendee) => attendee.e_receipt_image).filter(Boolean)
+        setReceiptUrls(urls)
+        setReceiptError(urls.length ? '' : (isSw ? 'Malipo yamekamilika, lakini risiti bado haijapatikana. Angalia Dashibodi Yangu.' : 'Payment completed, but the receipt is not available yet. Check My Dashboard.'))
         setStatus('success')
         setMessage(isSw ? 'Washiriki wamesajiliwa!' : 'Attendees registered!')
       }
@@ -513,7 +600,7 @@ function BulkRegistrationForm({ conference, isSw }) {
   }
 
   if (status === 'waiting' || status === 'success' || status === 'error') {
-    return <PaymentStatusBlock status={status} message={message} reference={reference} isSw={isSw} manual={manual} />
+    return <PaymentStatusBlock status={status} message={message} reference={reference} isSw={isSw} manual={manual} receiptUrls={receiptUrls} receiptError={receiptError} />
   }
 
   return (

@@ -247,11 +247,15 @@ function ConferenceRegistrationsSection({ registrations, isSw }) {
                       : isSw ? 'Inasubiri Malipo' : 'Pending Payment'}
                 </span>
               </div>
+              {reg.manual_id && (
+                <p className="mt-2 text-xs font-semibold text-navy">
+                  Manual ID: {reg.manual_id}
+                </p>
+              )}
               {reg.e_receipt_image ? (
                 <a
                   href={reg.e_receipt_image}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  download={`tsma-conference-ticket-${reg.id}.png`}
                   className="text-xs font-bold text-terracotta mt-3 inline-block"
                 >
                   {isSw ? 'Pakua Risiti (QR) →' : 'Download Receipt (QR) →'}
@@ -286,8 +290,7 @@ function ConferenceRegistrationsSection({ registrations, isSw }) {
                 {reg.e_receipt_image && (
                   <a
                     href={reg.e_receipt_image}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    download={`tsma-conference-ticket-${reg.id}.png`}
                     className="text-xs text-ink-muted shrink-0 ml-3"
                   >
                     {isSw ? 'Risiti' : 'Receipt'}

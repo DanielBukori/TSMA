@@ -216,6 +216,7 @@ class ConferenceRegistrationSerializer(serializers.ModelSerializer):
             "phone_number",
             "organization_name",
             "verification_code",
+            "manual_id",
             "e_receipt_image",
             "batch_status",
             "checked_in",
@@ -248,6 +249,37 @@ class CheckInSerializer(serializers.Serializer):
     """POST /api/conferences/check-in/ - Scan ya QR mlangoni."""
 
     verification_code = serializers.UUIDField(required=True)
+    manual_id = serializers.CharField(required=True, max_length=64, trim_whitespace=True)
+
+    def validate_manual_id(self, value):
+        if not value:
+            raise serializers.ValidationError("Weka namba ya manual ID.")
+        return value.upper()
+
+
+class ConferenceTicketVerifySerializer(serializers.ModelSerializer):
+    """Public verification details for a conference ticket QR."""
+
+    conference_title = serializers.CharField(source="batch.conference.title", read_only=True)
+    ticket_type_name = serializers.CharField(source="ticket_type.name", read_only=True)
+    batch_status = serializers.CharField(source="batch.status", read_only=True)
+    valid = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ConferenceRegistration
+        fields = (
+            "full_name",
+            "conference_title",
+            "ticket_type_name",
+            "batch_status",
+            "valid",
+            "checked_in",
+            "checked_in_at",
+            "manual_id",
+        )
+
+    def get_valid(self, obj):
+        return obj.batch.status == RegistrationBatchStatus.CONFIRMED
 
 
 # ----------------------------------------------------------------------

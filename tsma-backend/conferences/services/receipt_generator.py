@@ -79,7 +79,10 @@ def generate_e_receipt(registration):
     y += 40
 
     # -- QR Code (kwa check-in kwenye mlango wa tukio) --
-    verify_payload = str(registration.verification_code)
+    verify_payload = (
+        f"{settings.FRONTEND_URL.rstrip('/')}/verify-conference/"
+        f"{registration.verification_code}"
+    )
     qr = qrcode.QRCode(
         version=1, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2
     )
@@ -118,5 +121,9 @@ def generate_e_receipt(registration):
 
     filename = f"receipt-{registration.verification_code}.png"
     content_file = ContentFile(buffer.read(), name=filename)
+    previous_receipt_name = registration.e_receipt_image.name
+    previous_receipt_storage = registration.e_receipt_image.storage
     registration.e_receipt_image.save(filename, content_file, save=True)
+    if previous_receipt_name and previous_receipt_name != registration.e_receipt_image.name:
+        previous_receipt_storage.delete(previous_receipt_name)
     return content_file

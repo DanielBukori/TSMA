@@ -59,6 +59,7 @@ const FinanceDashboard = lazy(() => import('./pages/FinanceDashboard.jsx'))
 const FinanceAccessGuard = lazy(() => import('./components/FinanceAccessGuard.jsx'))
 const VerifyMember = lazy(() => import('./pages/VerifyMember.jsx'))
 const VerifyCertificate = lazy(() => import('./pages/VerifyCertificate.jsx'))
+const VerifyConference = lazy(() => import('./pages/VerifyConference.jsx'))
 
 export default function App() {
   return (
@@ -112,6 +113,7 @@ export default function App() {
           {/* Ukurasa wa QR ya kadi ya uanachama (public) */}
           <Route path="/verify-member/:code" element={<VerifyMember />} />
           <Route path="/verify-certificate/:code" element={<VerifyCertificate />} />
+          <Route path="/verify-conference/:code" element={<VerifyConference />} />
           <Route path="/conferences/:slug" element={<ConferenceDetail />} />
           <Route path="/publications/submit-abstract" element={<AbstractSubmit />} />
           <Route path="/publications/:slug" element={<PublicationDetail />} />

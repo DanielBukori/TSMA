@@ -86,6 +86,7 @@ class ConferenceRegistrationInline(admin.TabularInline):
         "email",
         "ticket_type",
         "verification_code",
+        "manual_id",
         "checked_in",
         "checked_in_at",
     )
@@ -115,11 +116,12 @@ class ConferenceRegistrationAdmin(admin.ModelAdmin):
         "email",
         "batch",
         "ticket_type",
+        "manual_id",
         "checked_in",
         "checked_in_at",
     )
     list_filter = ("checked_in", "ticket_type")
-    search_fields = ("full_name", "email", "verification_code")
+    search_fields = ("full_name", "email", "verification_code", "manual_id")
     readonly_fields = ("verification_code", "e_receipt_image")
 
 

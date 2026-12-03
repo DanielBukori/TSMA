@@ -45,6 +45,7 @@ from .serializers import (
     ConferenceListSerializer,
     ConferenceRegistrationBatchSerializer,
     ConferenceRegistrationSerializer,
+    ConferenceTicketVerifySerializer,
     SelfRegistrationSerializer,
 )
 
@@ -315,11 +316,26 @@ class MyConferenceRegistrationsView(generics.ListAPIView):
         ).prefetch_related("attendees")
 
 
+class ConferenceTicketVerifyView(APIView):
+    """GET /api/conferences/verify/<code>/ - public ticket authenticity check."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, verification_code):
+        registration = get_object_or_404(
+            ConferenceRegistration.objects.select_related(
+                "batch__conference", "ticket_type"
+            ),
+            verification_code=verification_code,
+        )
+        return Response(ConferenceTicketVerifySerializer(registration).data)
+
+
 class CheckInView(APIView):
     """
     POST /api/conferences/check-in/
     Scan ya QR mlangoni — inathibitisha malipo, inazuia kuingia mara mbili.
-    Kwa staff walio na ruhusa (Board/Super Admin) tu.
+    Kwa Treasurer/Accountant, Board Admin au Super Admin tu.
     """
 
     permission_classes = [IsFinanceOrBoard]
@@ -328,31 +344,58 @@ class CheckInView(APIView):
         serializer = CheckInSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        registration = get_object_or_404(
-            ConferenceRegistration,
-            verification_code=serializer.validated_data["verification_code"],
-        )
+        try:
+            with db_transaction.atomic():
+                registration = get_object_or_404(
+                    ConferenceRegistration.objects.select_for_update().select_related(
+                        "batch__conference", "ticket_type"
+                    ),
+                    verification_code=serializer.validated_data["verification_code"],
+                )
 
-        if registration.batch.status != RegistrationBatchStatus.CONFIRMED:
+                if registration.batch.status != RegistrationBatchStatus.CONFIRMED:
+                    return Response(
+                        {
+                            "allowed": False,
+                            "reason": "Malipo ya usajili huu hayajakamilika. Kuingia kumekataliwa.",
+                        },
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
+                if registration.checked_in:
+                    return Response(
+                        {
+                            "allowed": False,
+                            "reason": f"Tayari ameshaingia (check-in) saa {registration.checked_in_at}.",
+                            "attendee": ConferenceRegistrationSerializer(
+                                registration, context={"request": request}
+                            ).data,
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
+                manual_id = serializer.validated_data["manual_id"]
+                if ConferenceRegistration.objects.filter(manual_id=manual_id).exists():
+                    return Response(
+                        {
+                            "allowed": False,
+                            "reason": "Manual ID hii tayari imetolewa kwa mshiriki mwingine.",
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
+                registration.perform_check_in(
+                    performed_by=request.user, manual_id=manual_id
+                )
+        except IntegrityError:
             return Response(
                 {
                     "allowed": False,
-                    "reason": "Malipo ya usajili huu hayajakamilika. Kuingia kumekataliwa.",
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        if registration.checked_in:
-            return Response(
-                {
-                    "allowed": False,
-                    "reason": f"Tayari ameshaingia (check-in) saa {registration.checked_in_at}.",
-                    "attendee": ConferenceRegistrationSerializer(registration, context={"request": request}).data,
+                    "reason": "Manual ID hii tayari imetolewa kwa mshiriki mwingine.",
                 },
                 status=status.HTTP_409_CONFLICT,
             )
 
-        registration.perform_check_in(performed_by=request.user)
         return Response(
             {
                 "allowed": True,

@@ -328,6 +328,7 @@ class ConferenceRegistration(models.Model):
     organization_name = models.CharField(max_length=255, blank=True)
 
     verification_code = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    manual_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
     e_receipt_image = models.ImageField(
         upload_to="conferences/receipts/", blank=True, null=True
     )
@@ -366,8 +367,16 @@ class ConferenceRegistration(models.Model):
         if not self.e_receipt_image:
             generate_e_receipt(self)
 
-    def perform_check_in(self, performed_by=None):
+    def perform_check_in(self, performed_by=None, manual_id=None):
         self.checked_in = True
         self.checked_in_at = timezone.now()
         self.checked_in_by = performed_by
-        self.save(update_fields=["checked_in", "checked_in_at", "checked_in_by"])
+        self.manual_id = manual_id
+        self.save(
+            update_fields=[
+                "checked_in",
+                "checked_in_at",
+                "checked_in_by",
+                "manual_id",
+            ]
+        )

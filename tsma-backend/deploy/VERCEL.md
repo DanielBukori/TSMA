@@ -103,6 +103,11 @@ Script husoma production variables kabla ya Django kusoma `.env` ya ndani,
 ili migrations ziende kwenye database sahihi. `.env.vercel-production`
 imepuuzwa na Git; ifute baada ya matumizi na usiweke GitHub.
 
+Baada ya toleo linalobadilisha QR za conference, toa upya risiti za walio tayari
+wamethibitishiwa mara moja kwa kuongeza `call_command("regenerate_conference_receipts")`
+baada ya `call_command("migrate")` ndani ya script hiyo. Unaweza kulenga mkutano
+mmoja kwa `call_command("regenerate_conference_receipts", conference_slug="<slug>")`.
+
 ## 4. Jaribu deployment
 
 - Fungua frontend URL na uhakikishe maudhui yanapakia.
