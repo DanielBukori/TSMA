@@ -121,7 +121,7 @@ export default function FinanceDashboard() {
 
         <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
           <nav aria-label="Sehemu za dashibodi" className="lg:sticky lg:top-6 lg:self-start">
-            <ul className="flex gap-2 overflow-x-auto pb-2 lg:block lg:space-y-1.5 lg:overflow-visible lg:pb-0">
+            <ul className="flex gap-2 overflow-x-auto pb-2 overscroll-x-contain lg:block lg:space-y-1.5 lg:overflow-visible lg:pb-0">
               {SECTIONS.map((item) => {
                 const activeItem = item.key === section
                 return (
@@ -137,7 +137,7 @@ export default function FinanceDashboard() {
                       <Icon name={item.icon} className={`mt-0.5 h-5 w-5 shrink-0 ${activeItem ? 'text-amber-300' : 'text-slate-500'}`} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-bold">{item.label}</span>
-                        <span className={`block text-xs ${activeItem ? 'text-slate-300' : 'text-slate-500'}`}>{item.hint}</span>
+                        <span className={`hidden text-xs lg:block ${activeItem ? 'text-slate-300' : 'text-slate-500'}`}>{item.hint}</span>
                       </span>
                       {item.key === 'transactions' && awaitingCount > 0 && (
                         <span className="mt-0.5 rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-black text-slate-950">{awaitingCount}</span>

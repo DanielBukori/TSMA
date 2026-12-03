@@ -86,7 +86,7 @@ export default function SummarySection({ summary, state, language, availableGate
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Yamekusanywa Jumla" value={formatMoney(summary.collected_total, currency, language)} hint={`Malipo yaliyofanikiwa: ${summary.successful_count ?? 0}`} tone="green" />
         <StatCard label="Mwezi Huu" value={formatMoney(summary.collected_this_month, currency, language)} hint="Kuanzia tarehe 1 ya mwezi" tone="blue" />
         <StatCard label="Siku 7 Zilizopita" value={formatMoney(summary.collected_last_7_days, currency, language)} hint="Kuanzia wiki moja iliyopita" tone="blue" />

@@ -291,7 +291,10 @@ export default function MembershipSection({ language }) {
         ) : members.length === 0 ? (
           <StateBlock kind="missing" message="Hakuna rekodi" />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-w-full overflow-x-auto overscroll-x-contain">
+            <p className="px-4 pb-2 text-xs text-slate-500 sm:hidden">
+              Telezesha jedwali upande kuona taarifa zote.
+            </p>
             <table className="w-full min-w-[720px] border-collapse text-sm">
               <thead>
                 <tr className="border-y border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">

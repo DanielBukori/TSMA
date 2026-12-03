@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiClient from '../api/client.js'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -13,7 +13,23 @@ export default function Dashboard() {
   const [transactions, setTransactions] = useState([])
   const [teachingProgress, setTeachingProgress] = useState(null)
   const [conferenceRegs, setConferenceRegs] = useState([])
+  const [conferenceState, setConferenceState] = useState('loading')
   const [loading, setLoading] = useState(true)
+
+  const loadConferenceRegistrations = useCallback(async () => {
+    setConferenceState('loading')
+    try {
+      const response = await apiClient.get('/conferences/my-registrations/')
+      const batches = response.data?.results || response.data
+      if (!Array.isArray(batches)) {
+        throw new Error('Conference registrations response was not a list.')
+      }
+      setConferenceRegs(batches.flatMap((batch) => batch.attendees || []))
+      setConferenceState('loaded')
+    } catch {
+      setConferenceState('error')
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -22,8 +38,7 @@ export default function Dashboard() {
       apiClient.get('/members/me/'),
       apiClient.get('/payments/my-transactions/'),
       apiClient.get('/teaching/my-progress/'),
-      apiClient.get('/conferences/my-registrations/'),
-    ]).then(([memberRes, txnRes, teachingRes, confRes]) => {
+    ]).then(([memberRes, txnRes, teachingRes]) => {
       if (cancelled) return
       if (memberRes.status === 'fulfilled') setMembership(memberRes.value.data)
       if (txnRes.status === 'fulfilled') {
@@ -31,15 +46,6 @@ export default function Dashboard() {
         if (Array.isArray(results)) setTransactions(results)
       }
       if (teachingRes.status === 'fulfilled') setTeachingProgress(teachingRes.value.data)
-      if (confRes.status === 'fulfilled') {
-        const batches = confRes.value.data?.results || confRes.value.data
-        if (Array.isArray(batches)) {
-          // Kila batch ina "attendees" (moja au wengi, kwa bulk registration) -
-          // tunazitandaza kuwa orodha moja ya tiketi kwa ajili ya Dashboard.
-          const tickets = batches.flatMap((batch) => batch.attendees || [])
-          setConferenceRegs(tickets)
-        }
-      }
       setLoading(false)
     })
 
@@ -47,6 +53,10 @@ export default function Dashboard() {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    loadConferenceRegistrations()
+  }, [loadConferenceRegistrations])
 
   return (
     <section className="tsma-user-dashboard max-w-5xl mx-auto px-4 sm:px-5 md:px-8 py-8 md:py-12">
@@ -56,6 +66,13 @@ export default function Dashboard() {
       <p className="text-ink-muted text-sm mb-8">
         {isSw ? `Karibu, ${user?.full_name || ''}` : `Welcome, ${user?.full_name || ''}`}
       </p>
+
+      <ConferenceRegistrationsSection
+        registrations={conferenceRegs}
+        state={conferenceState}
+        isSw={isSw}
+        onRetry={loadConferenceRegistrations}
+      />
 
       {loading ? (
         <p className="text-ink-muted text-sm">{isSw ? 'Inapakia...' : 'Loading...'}</p>
@@ -193,13 +210,6 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Mikutano Yangu (Conferences) - tiketi/risiti. Zilizopita zinabaki
-          kama "history" tu (muundo hafifu, bila kitufe kikubwa cha
-          kitendo), zinazokuja zinaonekana kwa uzito zaidi. */}
-      {!loading && (
-        <ConferenceRegistrationsSection registrations={conferenceRegs} isSw={isSw} />
-      )}
-
       {/* Profaili ya Kitaaluma - CV, bio, elimu, uzoefu. NI SIRI kwa default
           (mwenyewe na Admin tu). Mwanachama anaulizwa kama anataka kuitoa
           kwa jamii; anaweza kubadili uamuzi wakati wowote hapa chini. */}
@@ -208,100 +218,109 @@ export default function Dashboard() {
   )
 }
 
-function ConferenceRegistrationsSection({ registrations, isSw }) {
-  if (!registrations.length) return null
-
-  const today = new Date().toISOString().slice(0, 10)
-  const upcoming = registrations.filter((r) => !r.conference_end_date || r.conference_end_date >= today)
-  const past = registrations.filter((r) => r.conference_end_date && r.conference_end_date < today)
-
+function ConferenceRegistrationsSection({ registrations, state, isSw, onRetry }) {
   return (
-    <div className="mt-10 rounded-2xl border border-black/5 bg-white/70 p-5 sm:p-6 shadow-sm" id="my-conferences">
-      <h2 className="font-serif font-bold text-lg text-navy mb-4">
-        {isSw ? 'Mikutano Yangu' : 'My Conferences'}
-      </h2>
-
-      {upcoming.length > 0 && (
-        <div className="grid sm:grid-cols-2 gap-4 mb-6">
-          {upcoming.map((reg) => (
-            <div key={reg.id} className="border border-gold/30 bg-gold/5 rounded-xl p-4">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl"><Icon name="ticket" className="w-6 h-6" /></span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-bold text-navy truncate">{reg.conference_title}</div>
-                  <div className="text-xs text-ink-muted">{reg.ticket_type_name}</div>
-                </div>
-                <span
-                  className={`text-[10px] font-bold px-2 py-1 rounded-full shrink-0 ${
-                    reg.batch_status === 'confirmed'
-                      ? 'bg-green/15 text-green'
-                      : reg.batch_status === 'cancelled'
-                        ? 'bg-terracotta/15 text-terracotta'
-                        : 'bg-gold/20 text-gold-dark'
-                  }`}
-                >
-                  {reg.batch_status === 'confirmed'
-                    ? isSw ? 'Imethibitishwa' : 'Confirmed'
-                    : reg.batch_status === 'cancelled'
-                      ? isSw ? 'Imefutwa' : 'Cancelled'
-                      : isSw ? 'Inasubiri Malipo' : 'Pending Payment'}
-                </span>
-              </div>
-              {reg.manual_id && (
-                <p className="mt-2 text-xs font-semibold text-navy">
-                  Manual ID: {reg.manual_id}
-                </p>
-              )}
-              {reg.e_receipt_image ? (
-                <a
-                  href={reg.e_receipt_image}
-                  download={`tsma-conference-ticket-${reg.id}.png`}
-                  className="text-xs font-bold text-terracotta mt-3 inline-block"
-                >
-                  {isSw ? 'Pakua Risiti (QR) →' : 'Download Receipt (QR) →'}
-                </a>
-              ) : (
-                <p className="text-xs text-ink-muted mt-3">
-                  {isSw
-                    ? 'Risiti itapatikana baada ya malipo kuthibitishwa.'
-                    : 'Receipt will be available once payment is confirmed.'}
-                </p>
-              )}
-            </div>
-          ))}
+    <section className="mb-7 overflow-hidden rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-emerald-50 shadow-md" id="my-conferences">
+      <header className="flex items-center gap-3 bg-[#101d36] px-4 py-4 text-white sm:px-6">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[#101d36]">
+          <Icon name="ticket" className="h-6 w-6" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="font-serif text-lg font-bold sm:text-xl">
+            {isSw ? 'Mikutano Yangu' : 'My Conferences'}
+          </h2>
+          <p className="text-sm text-slate-200">
+            {isSw ? 'Tiketi na risiti zako za kidigitali' : 'Your digital tickets and receipts'}
+          </p>
         </div>
-      )}
+      </header>
 
-      {past.length > 0 && (
-        <div>
-          <h3 className="text-xs font-bold text-ink-muted uppercase tracking-wide mb-3">
-            {isSw ? 'Historia' : 'History'}
-          </h3>
-          <div className="space-y-2">
-            {past.map((reg) => (
-              <div
-                key={reg.id}
-                className="flex items-center justify-between text-sm border-b border-black/5 pb-2"
-              >
-                <div className="min-w-0">
-                  <span className="text-ink-muted truncate">{reg.conference_title}</span>
-                  <span className="text-ink-muted/60"> · {reg.ticket_type_name}</span>
+      <div className="p-4 sm:p-6">
+        {state === 'loading' ? (
+          <p className="text-sm font-medium text-slate-600" role="status">
+            {isSw ? 'Inapakia tiketi zako…' : 'Loading your tickets…'}
+          </p>
+        ) : state === 'error' ? (
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm font-medium text-red-800" role="alert">
+              {isSw
+                ? 'Tiketi hazikuweza kupakiwa. Angalia intaneti kisha ujaribu tena.'
+                : 'Your tickets could not be loaded. Check your connection and try again.'}
+            </p>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="rounded-lg bg-[#101d36] px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2"
+            >
+              {isSw ? 'Jaribu tena' : 'Try again'}
+            </button>
+          </div>
+        ) : registrations.length === 0 ? (
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-700">
+              {isSw
+                ? 'Bado huna tiketi. Ukikamilisha malipo ya mkutano, tiketi yako itaonekana hapa.'
+                : 'You do not have a ticket yet. Once your conference payment is complete, it will appear here.'}
+            </p>
+            <a
+              href="/conferences"
+              className="shrink-0 rounded-lg border border-[#101d36] px-4 py-2.5 text-sm font-bold text-[#101d36] hover:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2"
+            >
+              {isSw ? 'Angalia Mikutano' : 'Browse Conferences'}
+            </a>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {registrations.map((reg) => (
+              <article key={reg.id} className="flex min-w-0 flex-col rounded-xl border border-amber-200 bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="break-words font-bold text-[#101d36]">{reg.conference_title}</h3>
+                    <p className="mt-1 text-sm text-slate-600">{reg.ticket_type_name}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
+                      reg.batch_status === 'confirmed'
+                        ? 'bg-emerald-100 text-emerald-900'
+                        : reg.batch_status === 'cancelled'
+                          ? 'bg-red-100 text-red-900'
+                          : 'bg-amber-100 text-amber-900'
+                    }`}
+                  >
+                    {reg.batch_status === 'confirmed'
+                      ? isSw ? 'Imethibitishwa' : 'Confirmed'
+                      : reg.batch_status === 'cancelled'
+                        ? isSw ? 'Imefutwa' : 'Cancelled'
+                        : isSw ? 'Inasubiri Malipo' : 'Pending Payment'}
+                  </span>
                 </div>
-                {reg.e_receipt_image && (
+                {reg.manual_id && (
+                  <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-800">
+                    {isSw ? 'Namba ya kitambulisho:' : 'Manual ID:'} {reg.manual_id}
+                  </p>
+                )}
+                {reg.e_receipt_image ? (
                   <a
                     href={reg.e_receipt_image}
                     download={`tsma-conference-ticket-${reg.id}.png`}
-                    className="text-xs text-ink-muted shrink-0 ml-3"
+                    className="mt-4 flex min-h-12 items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-3 text-center text-sm font-black text-[#101d36] hover:bg-amber-300 focus:outline-none focus:ring-2 focus:ring-[#101d36] focus:ring-offset-2"
                   >
-                    {isSw ? 'Risiti' : 'Receipt'}
+                    <Icon name="download" className="h-5 w-5" />
+                    {isSw ? 'Pakua Tiketi / Risiti (QR)' : 'Download Ticket / Receipt (QR)'}
                   </a>
+                ) : (
+                  <p className="mt-4 rounded-lg bg-amber-50 px-3 py-3 text-sm text-amber-950">
+                    {isSw
+                      ? 'Risiti ya QR itapatikana baada ya malipo kuthibitishwa.'
+                      : 'Your QR receipt will be available once payment is confirmed.'}
+                  </p>
                 )}
-              </div>
+              </article>
             ))}
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </section>
   )
 }
 

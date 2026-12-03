@@ -267,7 +267,10 @@ export default function TransactionsSection({ seed, language, onChanged }) {
             message={errorOnly && rows.length > 0 ? 'Hakuna kosa la baada ya malipo kwenye ukurasa huu' : undefined}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-w-full overflow-x-auto overscroll-x-contain">
+            <p className="px-4 pb-2 text-xs text-slate-500 sm:hidden">
+              Telezesha jedwali upande kuona taarifa zote.
+            </p>
             <table className="w-full min-w-[780px] border-collapse text-sm">
               <thead>
                 <tr className="border-y border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
