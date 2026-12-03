@@ -9,3 +9,6 @@ staticfiles/
 venv/
 env/
 *.log
+
+.vercel
+.env*
